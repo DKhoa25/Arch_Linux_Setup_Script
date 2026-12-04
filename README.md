@@ -25,7 +25,7 @@
 [![Cài đặt nhanh](https://img.shields.io/badge/🚀_Cài_Đặt_Nhanh-1793D1?style=for-the-badge&logo=arch-linux&logoColor=white)](#-cài-đặt-nhanh)
 [![Hướng dẫn](https://img.shields.io/badge/📚_Hướng_Dẫn-4EAA25?style=for-the-badge&logo=gnu-bash&logoColor=white)](#-hướng-dẫn-sử-dụng)
 [![Báo lỗi](https://img.shields.io/badge/🐛_Báo_Lỗi-FF6B6B?style=for-the-badge&logo=github&logoColor=white)](https://github.com/DKhoa25/arch-setup-script/issues)
-[![Donate](https://img.shields.io/badge/☕_Donate-FF813F?style=for-the-badge&logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/yourusername)
+[![Donate](https://img.shields.io/badge/☕_Donate-FF813F?style=for-the-badge&logo=buymeacoffee&logoColor=white)](#-ủng-hộ-tác-giả-donate)
 
 </div>
 
@@ -137,7 +137,8 @@
 | **RAM** | ≥ 2GB (khuyến nghị 4GB+) | ![RAM](https://img.shields.io/badge/RAM-2GB+-4CAF50?style=flat) |
 
 ---
- 📦 CÀI ĐẶT NHANH
+
+## 📦 Cài Đặt Nhanh
 
 | STT | Lệnh | Mô tả |
 |:---:|------|-------|
@@ -150,9 +151,9 @@
 
 ---
 
-# 📚 HƯỚNG DẪN SỬ DỤNG
+## 📚 Hướng Dẫn Sử Dụng
 
-## 🔧 CÔNG CỤ KIỂM TRA
+### 🔧 Công Cụ Kiểm Tra
 
 | STT | Lệnh | Chức năng |
 |:---:|------|-----------|
@@ -160,9 +161,7 @@
 | 2 | `dns-test` | Kiểm tra DNS |
 | 3 | `wine-setup` | Xem hướng dẫn cấu hình Wine |
 
----
-
-## 📶 QUẢN LÝ WIFI
+### 📶 Quản Lý WiFi
 
 | STT | Lệnh | Chức năng |
 |:---:|------|-----------|
@@ -173,9 +172,7 @@
 | 5 | `wifi list` | Liệt kê mạng WiFi có sẵn |
 | 6 | `wifi connect SSID [password]` | Kết nối với mạng WiFi |
 
----
-
-## 🧹 QUẢN LÝ LOG & DỌN DẸP
+### 🧹 Quản Lý Log & Dọn Dẹp
 
 | STT | Lệnh | Chức năng |
 |:---:|------|-----------|
@@ -186,9 +183,7 @@
 | 5 | `cleanup-manager enable` | Bật tự động dọn dẹp |
 | 6 | `cleanup-manager next` | Xem lần chạy tiếp theo |
 
----
-
-## 🇻🇳 GÕ TIẾNG VIỆT TRONG WINE
+### 🇻🇳 Gõ Tiếng Việt Trong Wine
 
 | Bước | Lệnh | Mô tả |
 |:---:|------|-------|
@@ -197,7 +192,7 @@
 | 3 | `wine-run "C:/Program Files/MyApp/app.exe"` | Chạy ứng dụng Wine bất kỳ |
 | 4 | `wine-test-vietnamese` | Kiểm tra cài đặt tiếng Việt |
 
-### ⚙️ Cấu hình Unikey:
+#### ⚙️ Cấu hình Unikey:
 
 | Thiết lập | Giá trị |
 |-----------|---------|
@@ -205,9 +200,7 @@
 | Bảng mã | Unicode |
 | Kiểu gõ | Telex hoặc VNI |
 
----
-
-## 🔤 QUẢN LÝ FONTS
+### 🔤 Quản Lý Fonts
 
 | STT | Lệnh | Chức năng |
 |:---:|------|-----------|
@@ -216,27 +209,23 @@
 
 ---
 
-# 🛠️ CẤU HÌNH NÂNG CAO
+## 🛠️ Cấu Hình Nâng Cao
 
-## 🔄 GRUB BOOTLOADER
+### 🔄 GRUB Bootloader
 
 | STT | Lệnh | Chức năng |
 |:---:|------|-----------|
 | 1 | `sudo nano /etc/default/grub` | Chỉnh sửa cấu hình GRUB |
 | 2 | `sudo grub-mkconfig -o /boot/grub/grub.cfg` | Cập nhật GRUB |
 
----
-
-## 🔋 TLP (QUẢN LÝ PIN)
+### 🔋 TLP (Quản Lý Pin)
 
 | Thông số | Cấu hình tại `/etc/tlp.conf` |
 |----------|------------------------------|
 | Ngưỡng sạc bắt đầu | `START_CHARGE_THRESH_BAT0=55` |
 | Ngưỡng sạc dừng | `STOP_CHARGE_THRESH_BAT0=85` |
 
----
-
-## 🔐 SECURITY UPDATES
+### 🔐 Security Updates
 
 | STT | Lệnh | Chức năng |
 |:---:|------|-----------|
@@ -245,26 +234,22 @@
 
 ---
 
-# 🐛 KHẮC PHỤC SỰ CỐ
+## 🐛 Khắc Phục Sự Cố
 
-## ❌ LỖI: GRUB KHÔNG CẬP NHẬT
+### ❌ Lỗi: GRUB Không Cập Nhật
 
 | STT | Lệnh | Mô tả |
 |:---:|------|-------|
 | 1 | `sudo grub-mkconfig -o /boot/grub/grub.cfg` | Tạo cấu hình GRUB mới |
 | 2 | `sudo grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=GRUB` | Cài đặt lại GRUB cho UEFI |
 
----
-
-## ❌ LỖI: MT5 "DEBUGGER FOUND"
+### ❌ Lỗi: MT5 "Debugger Found"
 
 | Bước | Lệnh | Mô tả |
 |:---:|------|-------|
 | 1 | `sudo pacman -U /var/cache/pacman/pkg/wine-10.2-1-x86_64.pkg.tar.zst` | Downgrade Wine xuống version 10.2 |
 
----
-
-## ❌ LỖI: KHÔNG GÕ TIẾNG VIỆT TRONG WINE
+### ❌ Lỗi: Không Gõ Tiếng Việt Trong Wine
 
 | Bước | Lệnh | Mô tả |
 |:---:|------|-------|
@@ -273,19 +258,18 @@
 | 3 | `unikey` | Khởi động lại Unikey |
 | 4 | `ls -la ~/.wine/drive_c/windows/Fonts/ \| grep -E "DejaVu\|Noto"` | Kiểm tra font đã cài |
 
----
-
-## ❌ LỖI: LIGHTDM KHÔNG HIỂN THỊ THEME
+### ❌ Lỗi: LightDM Không Hiển Thị Theme
 
 | Bước | Lệnh | Mô tả |
 |:---:|------|-------|
 | 1 | `ls -la /usr/share/web-greeter/themes/dark-planet/` | Kiểm tra theme tồn tại |
 | 2 | `cat /etc/lightdm/lightdm-webkit2-greeter.conf` | Kiểm tra cấu hình LightDM |
 
+---
 
-# 📋 BẢNG LỆNH NHANH THEO NHÓM
+## 📋 Bảng Lệnh Nhanh Theo Nhóm
 
-## 🏗️ QUẢN LÝ HỆ THỐNG
+### 🏗️ Quản Lý Hệ Thống
 
 | STT | ⚙️ Lệnh | 📝 Mục đích |
 |:---:|---------|-------------|
@@ -296,9 +280,7 @@
 | 5 | `neofetch` | Hiển thị thông tin hệ thống |
 | 6 | `pacman -Syu` | Cập nhật toàn bộ hệ thống |
 
----
-
-## 💾 QUẢN LÝ Ổ ĐĨA & BỘ NHỚ
+### 💾 Quản Lý Ổ Đĩa & Bộ Nhớ
 
 | STT | 💽 Lệnh | 📝 Mục đích |
 |:---:|---------|-------------|
@@ -306,9 +288,7 @@
 | 2 | `df -h` | Kiểm tra dung lượng đĩa |
 | 3 | `free -h` | Kiểm tra RAM |
 
----
-
-## 🌐 QUẢN LÝ MẠNG & KẾT NỐI
+### 🌐 Quản Lý Mạng & Kết Nối
 
 | STT | 🌍 Lệnh | 📝 Mục đích |
 |:---:|---------|-------------|
@@ -320,9 +300,7 @@
 | 6 | `dns-test` | Kiểm tra DNS |
 | 7 | `bluetoothctl` | Quản lý Bluetooth |
 
----
-
-## 🍷 QUẢN LÝ WINE & TIẾNG VIỆT
+### 🍷 Quản Lý Wine & Tiếng Việt
 
 | STT | 🍇 Lệnh | 📝 Mục đích |
 |:---:|---------|-------------|
@@ -331,18 +309,14 @@
 | 3 | `wine-test-vietnamese` | Kiểm tra cài đặt tiếng Việt |
 | 4 | `wine-setup` | Hướng dẫn cấu hình Wine |
 
----
-
-## 🖥️ QUẢN LÝ HỆ THỐNG KHỞI ĐỘNG
+### 🖥️ Quản Lý Hệ Thống Khởi Động
 
 | STT | 🚀 Lệnh | 📝 Mục đích |
 |:---:|---------|-------------|
 | 1 | `sudo grub-mkconfig -o /boot/grub/grub.cfg` | Cập nhật GRUB |
 | 2 | `sudo grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=GRUB` | Cài đặt GRUB UEFI |
 
----
-
-## 🧹 DỌN DẸP & TỐI ƯU
+### 🧹 Dọn Dẹp & Tối Ưu
 
 | STT | 🧽 Lệnh | 📝 Mục đích |
 |:---:|---------|-------------|
@@ -353,53 +327,71 @@
 | 5 | `cleanup-manager next` | Xem lần chạy tiếp theo |
 | 6 | `fc-cache -fv` | Refresh font cache |
 
----
-
-## 🔋 QUẢN LÝ NĂNG LƯỢNG
+### 🔋 Quản Lý Năng Lượng
 
 | STT | ⚡ Lệnh | 📝 Mục đích |
 |:---:|---------|-------------|
 | 1 | `tlp-stat -b` | Kiểm tra trạng thái pin |
 | 2 | `tlp-stat -s` | Kiểm tra cấu hình TLP |
 
+---
 
+## 📝 Mẹo Sử Dụng Nhanh
 
-📝 Hướng dẫn sử dụng
-🔹 Copy lệnh nhanh
-text
-
+### 🔹 Copy lệnh nhanh
+```text
 1. Bôi đen dòng lệnh cần copy
 2. Ctrl+C (hoặc Cmd+C trên Mac)
 3. Dán vào terminal: Ctrl+Shift+V
+```
 
-🔹 Tùy chỉnh tham số
-text
-
+### 🔹 Tùy chỉnh tham số
+```text
 Thay thế các tham số trong [ ] với giá trị của bạn:
-• SSID        → Tên WiFi của bạn
-• password    → Mật khẩu WiFi
-• app.exe     → Tên ứng dụng .exe
+- SSID        → Tên WiFi của bạn
+- password    → Mật khẩu WiFi
+- app.exe     → Tên ứng dụng .exe
+```
 
-💡 Mẹo: Sử dụng Ctrl+R trong terminal để tìm kiếm lịch sử lệnh đã dùng!
+> 💡 **Mẹo:** Sử dụng `Ctrl + R` trong terminal để tìm kiếm lịch sử lệnh đã dùng!
 
+---
 
-📄 Giấy Phép
+## ☕ Ủng Hộ Tác Giả (Donate)
 
-Dự án được phân phối dưới giấy phép MIT. Xem file LICENSE để biết thêm chi tiết.
+Nếu bạn thấy script này hữu ích, tiết kiệm thời gian cài đặt và muốn mời tác giả một ly cà phê, bạn có thể ủng hộ qua các kênh dưới đây:
 
-https://img.shields.io/badge/License-MIT-yellow.svg
-⚠️ Tuyên Bố Miễn Trách
+1. **Quét mã QR (MoMo / Ngân hàng):**  
+   <br/>
+   <img width="220" alt="Mã QR Donate" src="https://github.com/user-attachments/assets/e185e4f4-5a3d-4cf1-aff7-491c049d78cc" />
 
-    Script này được cung cấp "như hiện tại", không có bất kỳ bảo đảm nào. Người dùng chịu trách nhiệm cho mọi thay đổi được thực hiện trên hệ thống của họ.
+2. **PayPal:** [paypal.me/DKhoa78](https://paypal.me/DKhoa78)
 
-📞 Liên Hệ & Đóng Góp
+---
 
-    Tác Giả: Khoa Phan
+## 📄 Giấy Phép
 
-    Issue Tracker: GitHub Issues
+Dự án được phân phối dưới giấy phép **MIT License**. Xem file [LICENSE](LICENSE) để biết thêm chi tiết.
 
-    Pull Requests: GitHub PRs
+![MIT License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-https://img.shields.io/github/followers/DKhoa25?style=social
-https://img.shields.io/twitter/follow/yourusername?style=social
-<div align="center"> <sub>Built with ❤️ for the Arch Linux community</sub> <br/> <sub>⭐ Đừng quên star repository nếu bạn thấy hữu ích!</sub> </div> ```
+### ⚠️ Tuyên Bố Miễn Trách
+> Script này được cung cấp *"như hiện tại"*, không có bất kỳ bảo đảm nào. Người dùng chịu trách nhiệm cho mọi thay đổi được thực hiện trên hệ thống của họ.
+
+---
+
+## 📞 Liên Hệ & Đóng Góp
+
+- **Tác Giả:** Khoa Phan (DKhoa78)
+- **GitHub:** [@DKhoa25](https://github.com/DKhoa25)
+- **Telegram:** [@DKhoa78](https://t.me/DKhoa78)
+- **Issue Tracker:** [GitHub Issues](https://github.com/DKhoa25/arch-setup-script/issues)
+- **Pull Requests:** [GitHub PRs](https://github.com/DKhoa25/arch-setup-script/pulls)
+
+![Followers](https://img.shields.io/github/followers/DKhoa25?style=social)
+
+<div align="center">
+  <sub>Built with ❤️ for the Arch Linux community</sub>
+  <br/>
+  <sub>⭐ Đừng quên star repository nếu bạn thấy hữu ích!</sub>
+</div>
