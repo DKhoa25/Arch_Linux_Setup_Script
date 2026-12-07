@@ -223,7 +223,7 @@ customize_grub() {
     
     print_step "Configuring GRUB..."
     
-    cp /etc/default/grub /etc/default/grub.bak
+    cp /etc/default/grub /etc/default/grub.bak 2>/dev/null || true
     
     cat > /etc/default/grub << 'ENDGRUB'
 # GRUB bootloader configuration
@@ -268,10 +268,10 @@ setup_wifi_management() {
         nm-connection-editor \
         wpa_supplicant \
         iw \
-        iwd
+        iwd 2>/dev/null || print_warning "Some WiFi packages may not be available"
     
-    systemctl enable NetworkManager
-    systemctl start NetworkManager
+    systemctl enable NetworkManager 2>/dev/null || true
+    systemctl start NetworkManager 2>/dev/null || true
     
     cat > /usr/local/bin/wifi << 'ENDWIFI'
 #!/bin/bash
@@ -321,7 +321,7 @@ configure_dns() {
     
     print_step "Configuring DNS..."
     
-    cp /etc/resolv.conf /etc/resolv.conf.bak 2>/dev/null
+    cp /etc/resolv.conf /etc/resolv.conf.bak 2>/dev/null || true
     
     cat > /etc/resolv.conf << 'ENDDNS'
 # Cloudflare DNS
@@ -335,16 +335,16 @@ nameserver 8.8.4.4
 options edns0
 ENDDNS
     
-    if systemctl is-active --quiet NetworkManager; then
+    if systemctl is-active --quiet NetworkManager 2>/dev/null; then
         mkdir -p /etc/NetworkManager/conf.d
         cat > /etc/NetworkManager/conf.d/dns.conf << 'ENDDNS2'
 [main]
 dns=default
 ENDDNS2
-        systemctl restart NetworkManager
+        systemctl restart NetworkManager 2>/dev/null || true
     fi
     
-    pacman -S --noconfirm dnsutils bind-tools
+    pacman -S --noconfirm dnsutils bind-tools 2>/dev/null || print_warning "DNS tools may not be available"
     
     cat > /usr/local/bin/dns-test << 'ENDDNSTEST'
 #!/bin/bash
@@ -361,7 +361,12 @@ cat /etc/resolv.conf | grep nameserver
 ENDDNSTEST
 
     chmod +x /usr/local/bin/dns-test
-    dns-test
+    
+    if command -v dig &>/dev/null; then
+        dns-test
+    else
+        print_warning "dig not available, skipping DNS test"
+    fi
     
     print_success "DNS configured (Cloudflare 1.1.1.1 & Google 8.8.8.8)"
 }
@@ -394,123 +399,170 @@ install_applications() {
     print_success "System updated"
 
     print_step "1. Installing Input Method (IBus)..."
-    # Fixed: removed non-existent packages
-    pacman -S --noconfirm ibus ibus-anthy || print_warning "IBus installation may have issues"
-    cat > /etc/environment << 'ENDIBUS'
+    # Fixed: Only install base ibus package
+    if pacman -S --noconfirm ibus; then
+        cat > /etc/environment << 'ENDIBUS'
 GTK_IM_MODULE=ibus
 QT_IM_MODULE=ibus
 XMODIFIERS=@im=ibus
 ENDIBUS
-    print_success "IBus installed"
+        print_success "IBus installed"
+    else
+        print_warning "IBus installation may have issues, continuing..."
+    fi
 
     print_step "2. Installing Plank..."
-    pacman -S --noconfirm plank
-    mkdir -p /etc/skel/.config/plank/dock1/
-    print_success "Plank installed"
+    if pacman -S --noconfirm plank; then
+        mkdir -p /etc/skel/.config/plank/dock1/
+        print_success "Plank installed"
+    else
+        print_warning "Plank installation failed"
+    fi
 
     print_step "3. Installing Firefox..."
-    pacman -S --noconfirm firefox
-    print_success "Firefox installed"
+    if pacman -S --noconfirm firefox; then
+        print_success "Firefox installed"
+    else
+        print_warning "Firefox installation failed"
+    fi
 
     print_step "4. Installing VLC..."
-    pacman -S --noconfirm vlc libdvdcss libdvdread libdvdnav
-    print_success "VLC installed"
+    if pacman -S --noconfirm vlc libdvdcss libdvdread libdvdnav 2>/dev/null; then
+        print_success "VLC installed"
+    else
+        pacman -S --noconfirm vlc 2>/dev/null && print_success "VLC installed (without DVD support)" || print_warning "VLC installation failed"
+    fi
 
     print_step "5. Installing Forecast..."
     if ! command -v yay &> /dev/null; then
         print_step "Installing yay (AUR helper)..."
-        pacman -S --noconfirm git base-devel
-        git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin 2>/dev/null || true
-        if [ -d /tmp/yay-bin ]; then
+        pacman -S --noconfirm git base-devel 2>/dev/null || print_warning "Git/base-devel installation failed"
+        git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin 2>/dev/null || {
+            print_warning "Failed to clone yay-bin"
+            mkdir -p /tmp/yay-bin
+        }
+        if [ -d /tmp/yay-bin ] && [ -f /tmp/yay-bin/PKGBUILD ]; then
             cd /tmp/yay-bin
-            makepkg -si --noconfirm 2>/dev/null || true
+            makepkg -si --noconfirm 2>/dev/null || print_warning "yay build failed"
             cd /
-            rm -rf /tmp/yay-bin
         fi
+        rm -rf /tmp/yay-bin
     fi
-    yay -S --noconfirm forecast 2>/dev/null || print_warning "Forecast may already be installed"
-    print_success "Forecast installed"
+    if command -v yay &> /dev/null; then
+        yay -S --noconfirm forecast 2>/dev/null && print_success "Forecast installed" || print_warning "Forecast installation failed"
+    else
+        print_warning "yay not available, skipping Forecast"
+    fi
 
     print_step "6. Installing Tailscale..."
-    pacman -S --noconfirm tailscale
-    systemctl enable tailscaled
-    systemctl start tailscaled
-    print_success "Tailscale installed"
+    if pacman -S --noconfirm tailscale; then
+        systemctl enable tailscaled 2>/dev/null || true
+        systemctl start tailscaled 2>/dev/null || true
+        print_success "Tailscale installed"
+    else
+        print_warning "Tailscale installation failed"
+    fi
 
     print_step "7. Installing OpenSSH..."
-    pacman -S --noconfirm openssh
-    systemctl enable sshd
-    systemctl start sshd
-    print_success "OpenSSH installed"
+    if pacman -S --noconfirm openssh; then
+        systemctl enable sshd 2>/dev/null || true
+        systemctl start sshd 2>/dev/null || true
+        print_success "OpenSSH installed"
+    else
+        print_warning "OpenSSH installation failed"
+    fi
 
     print_step "8. Installing Bluetooth..."
-    pacman -S --noconfirm bluez bluez-utils blueman
-    systemctl enable bluetooth
-    systemctl start bluetooth
-    local current_user=$(get_current_user)
-    usermod -aG lp "$current_user" 2>/dev/null || true
-    print_success "Bluetooth installed"
+    if pacman -S --noconfirm bluez bluez-utils blueman; then
+        systemctl enable bluetooth 2>/dev/null || true
+        systemctl start bluetooth 2>/dev/null || true
+        local current_user=$(get_current_user)
+        usermod -aG lp "$current_user" 2>/dev/null || true
+        print_success "Bluetooth installed"
+    else
+        print_warning "Bluetooth installation failed"
+    fi
 
     print_step "9. Installing TLP (Battery Manager)..."
-    pacman -S --noconfirm tlp tlp-rdw
-    cat > /etc/tlp.conf << ENDTLP
+    if pacman -S --noconfirm tlp tlp-rdw; then
+        cat > /etc/tlp.conf << ENDTLP
 START_CHARGE_THRESH_BAT0=$START_CHARGE
 STOP_CHARGE_THRESH_BAT0=$STOP_CHARGE
 ENDTLP
-    systemctl enable tlp
-    systemctl start tlp
-    print_success "TLP installed (battery threshold: $START_CHARGE%-$STOP_CHARGE%)"
+        systemctl enable tlp 2>/dev/null || true
+        systemctl start tlp 2>/dev/null || true
+        print_success "TLP installed (battery threshold: $START_CHARGE%-$STOP_CHARGE%)"
+    else
+        print_warning "TLP installation failed"
+    fi
 
     print_step "10. Installing yt-dlp..."
-    pacman -S --noconfirm yt-dlp ffmpeg
-    print_success "yt-dlp installed"
+    if pacman -S --noconfirm yt-dlp ffmpeg 2>/dev/null; then
+        print_success "yt-dlp installed"
+    else
+        pacman -S --noconfirm yt-dlp 2>/dev/null && print_success "yt-dlp installed (without ffmpeg)" || print_warning "yt-dlp installation failed"
+    fi
 
     print_step "11. Installing Intel Graphics Drivers..."
-    pacman -S --noconfirm mesa lib32-mesa xf86-video-intel vulkan-intel lib32-vulkan-intel intel-media-driver 2>/dev/null || true
-    print_success "Intel drivers installed"
+    if pacman -S --noconfirm mesa lib32-mesa xf86-video-intel vulkan-intel lib32-vulkan-intel intel-media-driver 2>/dev/null; then
+        print_success "Intel drivers installed"
+    else
+        pacman -S --noconfirm mesa 2>/dev/null && print_success "Mesa installed (graphics)" || print_warning "Graphics driver installation failed"
+    fi
 
     print_step "12. Installing GNOME Calculator..."
-    pacman -S --noconfirm gnome-calculator
-    print_success "GNOME Calculator installed"
+    if pacman -S --noconfirm gnome-calculator 2>/dev/null; then
+        print_success "GNOME Calculator installed"
+    else
+        print_warning "GNOME Calculator installation failed"
+    fi
 
     print_step "13. Installing Additional Packages..."
     pacman -S --noconfirm networkmanager wpa_supplicant wireless_tools logrotate \
-        gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly
+        gstreamer gst-plugins-base gst-plugins-good 2>/dev/null || print_warning "Some additional packages may not be available"
     print_success "Additional packages installed"
 
     print_step "14. Installing Papirus Icon Theme..."
-    pacman -S --noconfirm papirus-icon-theme
-    print_success "Papirus Icon Theme installed"
+    if pacman -S --noconfirm papirus-icon-theme 2>/dev/null; then
+        print_success "Papirus Icon Theme installed"
+    else
+        print_warning "Papirus Icon Theme installation failed"
+    fi
 
     print_step "15. Installing LightDM Display Manager..."
-    pacman -S --noconfirm lightdm lightdm-gtk-greeter
-    mkdir -p /etc/lightdm/lightdm-gtk-greeter.conf.d
-    cat > /etc/lightdm/lightdm-gtk-greeter.conf.d/99_theme.conf << 'ENDLIGHTDM'
+    if pacman -S --noconfirm lightdm lightdm-gtk-greeter 2>/dev/null; then
+        mkdir -p /etc/lightdm/lightdm-gtk-greeter.conf.d
+        cat > /etc/lightdm/lightdm-gtk-greeter.conf.d/99_theme.conf << 'ENDLIGHTDM'
 [greeter]
 theme-name=Arc-Dark
 icon-theme-name=Papirus
 font-name=Roboto 11
 ENDLIGHTDM
-    systemctl enable lightdm 2>/dev/null || true
-    print_success "LightDM installed"
+        systemctl enable lightdm 2>/dev/null || true
+        print_success "LightDM installed"
+    else
+        print_warning "LightDM installation failed"
+    fi
 
     print_step "16. Installing Plymouth Boot Splash..."
-    pacman -S --noconfirm plymouth
-    
-    mkdir -p /usr/share/plymouth/themes/dark-planet
-    
-    if ! grep -q "^Theme=" /etc/plymouth/plymouthd.conf; then
-        echo "Theme=dark-planet" >> /etc/plymouth/plymouthd.conf
-    fi
-    
-    if command -v mkinitcpio &> /dev/null; then
-        if ! grep -q "plymouth" /etc/mkinitcpio.conf; then
-            sed -i 's/^HOOKS=(/HOOKS=(plymouth /' /etc/mkinitcpio.conf 2>/dev/null || true
+    if pacman -S --noconfirm plymouth 2>/dev/null; then
+        mkdir -p /usr/share/plymouth/themes/dark-planet
+        
+        if ! grep -q "^Theme=" /etc/plymouth/plymouthd.conf 2>/dev/null; then
+            echo "Theme=dark-planet" >> /etc/plymouth/plymouthd.conf 2>/dev/null || true
         fi
-        mkinitcpio -p linux 2>/dev/null || print_warning "mkinitcpio failed"
+        
+        if command -v mkinitcpio &> /dev/null; then
+            if ! grep -q "plymouth" /etc/mkinitcpio.conf; then
+                sed -i 's/^HOOKS=(/HOOKS=(plymouth /' /etc/mkinitcpio.conf 2>/dev/null || true
+            fi
+            mkinitcpio -p linux 2>/dev/null || print_warning "mkinitcpio failed"
+        fi
+        
+        print_success "Plymouth installed"
+    else
+        print_warning "Plymouth installation failed"
     fi
-    
-    print_success "Plymouth installed"
 
     print_step "17. Setting up Autostart Applications..."
     mkdir -p /etc/skel/.config/autostart
@@ -745,6 +797,7 @@ show_summary() {
     echo "  • System reboot required to apply LightDM and Plymouth"
     echo "  • Automatic updates run daily at 2 AM"
     echo "  • Log cleanup runs daily at ${CLEANUP_HOUR}:00 AM"
+    echo "  • Some packages may not be available in your repository"
     
     echo -e "\n${GREEN}========================================${NC}"
     echo -e "${GREEN}  🚀 SYSTEM READY FOR USE!  ${NC}"
