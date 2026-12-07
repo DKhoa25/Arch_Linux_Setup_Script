@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ============================================================
-# ARCH LINUX INSTALLATION & OPTIMIZATION SCRIPT WITH GUI, NANO & GIT
+# ARCH LINUX INSTALLATION & OPTIMIZATION SCRIPT
 # ============================================================
 
 set -e
