@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ============================================================
-# ARCH LINUX INSTALLATION & OPTIMIZATION SCRIPT WITH GUI
+# ARCH LINUX INSTALLATION & OPTIMIZATION SCRIPT WITH GUI, NANO & GIT
 # ============================================================
 
 set -e
@@ -20,6 +20,10 @@ STOP_CHARGE=85
 LOG_RETENTION=30
 LOG_COMPRESS=7
 CLEANUP_HOUR=3
+SCRIPT_NAME="arch-setup-complete.sh"
+GITHUB_REPO="https://raw.githubusercontent.com/YOUR_USERNAME/YOUR_REPO/main"
+SCRIPT_DIR="/opt/arch-setup"
+UPDATE_CHECK_HOUR=12
 
 # ============================================================
 # UTILITY FUNCTIONS
@@ -95,7 +99,114 @@ backup_config() {
 }
 
 # ============================================================
-# FEATURE 0: INSTALL NANO TEXT EDITOR
+# FEATURE 0: INSTALL GIT
+# ============================================================
+
+install_git() {
+    print_header "INSTALLING GIT"
+    
+    print_step "Installing Git..."
+    if pacman -S --noconfirm git; then
+        print_success "Git installed successfully"
+        
+        # Create git configuration
+        print_step "Configuring Git..."
+        
+        # Global git config
+        git config --global core.editor nano 2>/dev/null || true
+        git config --global core.pager "less -R" 2>/dev/null || true
+        git config --global color.ui true 2>/dev/null || true
+        
+        # Create git helper scripts
+        cat > /usr/local/bin/git-clone-and-setup << 'ENDGITCLONE'
+#!/bin/bash
+# Git clone helper script
+
+if [ -z "$1" ]; then
+    echo "Usage: git-clone-and-setup <github_url> [target_dir]"
+    echo ""
+    echo "Examples:"
+    echo "  git-clone-and-setup https://github.com/user/repo"
+    echo "  git-clone-and-setup https://github.com/user/repo /opt/myapp"
+    exit 1
+fi
+
+REPO_URL="$1"
+TARGET_DIR="${2:-./${REPO_URL##*/}}"
+TARGET_DIR="${TARGET_DIR%.git}"
+
+echo "Cloning repository..."
+git clone "$REPO_URL" "$TARGET_DIR"
+
+if [ -f "$TARGET_DIR/setup.sh" ]; then
+    echo "Found setup.sh, making it executable..."
+    chmod +x "$TARGET_DIR/setup.sh"
+    echo "To run setup: cd $TARGET_DIR && ./setup.sh"
+elif [ -f "$TARGET_DIR/install.sh" ]; then
+    echo "Found install.sh, making it executable..."
+    chmod +x "$TARGET_DIR/install.sh"
+    echo "To run install: cd $TARGET_DIR && ./install.sh"
+fi
+
+echo "Repository cloned to: $TARGET_DIR"
+ENDGITCLONE
+
+        chmod +x /usr/local/bin/git-clone-and-setup
+        
+        # Create git status checker
+        cat > /usr/local/bin/git-quick-status << 'ENDGITSTATUS'
+#!/bin/bash
+# Quick git repository status checker
+
+if [ -z "$1" ]; then
+    echo "Usage: git-quick-status <directory>"
+    echo ""
+    echo "Examples:"
+    echo "  git-quick-status /opt/myrepo"
+    echo "  git-quick-status ."
+    exit 1
+fi
+
+REPO_DIR="$1"
+
+if [ ! -d "$REPO_DIR/.git" ]; then
+    echo "Error: Not a git repository: $REPO_DIR"
+    exit 1
+fi
+
+cd "$REPO_DIR"
+
+echo "===== GIT STATUS ====="
+echo ""
+echo "Repository: $(basename $(git rev-parse --show-toplevel))"
+echo "Branch: $(git rev-parse --abbrev-ref HEAD)"
+echo "Remote: $(git config --get remote.origin.url)"
+echo ""
+echo "Status:"
+git status -s
+
+echo ""
+echo "Latest commits:"
+git log --oneline -5
+
+echo ""
+echo "Total commits: $(git rev-list --all --count)"
+ENDGITSTATUS
+
+        chmod +x /usr/local/bin/git-quick-status
+        
+        print_success "Git configured and helpers created"
+        echo -e "\n${GREEN}Git helpers:${NC}"
+        echo "  • git-clone-and-setup <url> - Clone and setup"
+        echo "  • git-quick-status <dir> - Check repo status"
+    else
+        print_error "Failed to install Git"
+        return 1
+    fi
+}
+
+# ============================================================
+# FEATURE 1: INSTALL NANO TEXT EDITOR
 # ============================================================
 
 install_nano() {
@@ -105,86 +216,32 @@ install_nano() {
     if pacman -S --noconfirm nano; then
         print_success "Nano installed successfully"
         
-        # Create .nanorc configuration file
         print_step "Configuring Nano..."
         cat > /etc/nanorc << 'ENDNANORC'
 # Nano configuration file
 
-# Use smooth scrolling
 set smooth
-
-# Use auto indentation
 set autoindent
-
-# Display line numbers
 set linenumbers
-
-# Show title bar
 set titlecolor brightwhite,blue
-
-# Show status bar
 set statuscolor brightwhite,blue
-
-# Show help shortcut
 set showcursor
-
-# Enable syntax highlighting
 include "/usr/share/nano/*.nanorc"
-
-# Backup files
 set backup
 set backupdir "~/.nano_backups"
-
-# Allow wrapping
 set nowrap
-
-# Color scheme
 set color brightwhite,blue "^..*"
 set color green "^(### |## |# )"
 set color brightgreen "[[:space:]]+$"
-
-# Tab width
 set tabsize 4
 set tabstospaces
 ENDNANORC
 
-        # Create nano backups directory
         mkdir -p /root/.nano_backups
-        
-        # Create user skeleton nanorc
         cp /etc/nanorc /etc/skel/.nanorc
         mkdir -p /etc/skel/.nano_backups
         
-        print_success "Nano configured with syntax highlighting and line numbers"
-        
-        # Create nano aliases
-        cat > /usr/local/bin/nano-setup << 'ENDNANOSETUP'
-#!/bin/bash
-# Nano setup helper
-
-echo "Nano editor setup options:"
-echo "1. Edit a file: nano <filename>"
-echo "2. Create new file: nano newfile.txt"
-echo "3. View nano help: nano --help"
-echo "4. Enter nano and press Ctrl+G for help"
-echo ""
-echo "Common Nano shortcuts:"
-echo "  Ctrl+O       - Save file"
-echo "  Ctrl+X       - Exit"
-echo "  Ctrl+W       - Find text"
-echo "  Ctrl+R       - Replace text"
-echo "  Ctrl+G       - Show help"
-echo "  Ctrl+A       - Go to line start"
-echo "  Ctrl+E       - Go to line end"
-echo "  Ctrl+V       - Scroll down"
-echo "  Ctrl+Y       - Scroll up"
-echo "  Alt+Shift+3  - Toggle line numbers"
-echo "  Ctrl+/       - Go to line number"
-ENDNANOSETUP
-
-        chmod +x /usr/local/bin/nano-setup
-        
-        print_success "Nano aliases and helpers created"
+        print_success "Nano configured"
     else
         print_error "Failed to install Nano"
         return 1
@@ -192,7 +249,227 @@ ENDNANOSETUP
 }
 
 # ============================================================
-# FEATURE 1: AUTO SECURITY UPDATES
+# FEATURE 2: AUTO UPDATE FROM GITHUB
+# ============================================================
+
+setup_auto_update() {
+    print_header "SETTING UP AUTO-UPDATE FROM GITHUB"
+    
+    # Create script directory
+    mkdir -p "$SCRIPT_DIR"
+    
+    # Create update checker
+    cat > /usr/local/bin/update-arch-setup << 'ENDUPDATESCRIPT'
+#!/bin/bash
+# Update Arch setup script from GitHub
+
+SCRIPT_DIR="/opt/arch-setup"
+GITHUB_REPO="${1:-https://raw.githubusercontent.com/YOUR_USERNAME/YOUR_REPO/main}"
+SCRIPT_NAME="arch-setup-complete.sh"
+LOCAL_SCRIPT="$SCRIPT_DIR/$SCRIPT_NAME"
+REMOTE_SCRIPT="$GITHUB_REPO/$SCRIPT_NAME"
+BACKUP_DIR="$SCRIPT_DIR/backups"
+
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+NC='\033[0m'
+
+echo -e "${YELLOW}===== CHECKING FOR UPDATES =====${NC}"
+echo ""
+
+# Create backup directory
+mkdir -p "$BACKUP_DIR"
+
+# Check if script exists locally
+if [ ! -f "$LOCAL_SCRIPT" ]; then
+    echo -e "${YELLOW}Local script not found, downloading...${NC}"
+    wget -O "$LOCAL_SCRIPT" "$REMOTE_SCRIPT" 2>/dev/null || \
+    curl -o "$LOCAL_SCRIPT" "$REMOTE_SCRIPT" 2>/dev/null || {
+        echo -e "${RED}Failed to download script${NC}"
+        exit 1
+    }
+    chmod +x "$LOCAL_SCRIPT"
+    echo -e "${GREEN}✓ Script downloaded to $LOCAL_SCRIPT${NC}"
+    exit 0
+fi
+
+# Download remote version
+TEMP_FILE="/tmp/arch-setup-remote.sh"
+wget -O "$TEMP_FILE" "$REMOTE_SCRIPT" 2>/dev/null || \
+curl -o "$TEMP_FILE" "$REMOTE_SCRIPT" 2>/dev/null || {
+    echo -e "${RED}Failed to check for updates${NC}"
+    exit 1
+}
+
+# Compare versions
+LOCAL_MD5=$(md5sum "$LOCAL_SCRIPT" | awk '{print $1}')
+REMOTE_MD5=$(md5sum "$TEMP_FILE" | awk '{print $1}')
+
+if [ "$LOCAL_MD5" = "$REMOTE_MD5" ]; then
+    echo -e "${GREEN}✓ Script is up to date${NC}"
+    echo "Local MD5:  $LOCAL_MD5"
+    rm -f "$TEMP_FILE"
+    exit 0
+else
+    echo -e "${YELLOW}Update available!${NC}"
+    echo "Local MD5:   $LOCAL_MD5"
+    echo "Remote MD5: $REMOTE_MD5"
+    echo ""
+    
+    # Backup local version
+    BACKUP_FILE="$BACKUP_DIR/$SCRIPT_NAME.backup_$(date +%Y%m%d_%H%M%S)"
+    cp "$LOCAL_SCRIPT" "$BACKUP_FILE"
+    echo -e "${GREEN}✓ Backup saved: $BACKUP_FILE${NC}"
+    
+    # Replace with new version
+    cp "$TEMP_FILE" "$LOCAL_SCRIPT"
+    chmod +x "$LOCAL_SCRIPT"
+    echo -e "${GREEN}✓ Script updated${NC}"
+    echo ""
+    echo "To run updated script:"
+    echo "  sudo $LOCAL_SCRIPT"
+    
+    rm -f "$TEMP_FILE"
+    exit 0
+fi
+ENDUPDATESCRIPT
+
+    chmod +x /usr/local/bin/update-arch-setup
+    
+    # Create systemd service and timer for auto-update
+    cat > /etc/systemd/system/arch-setup-update.service << 'ENDUPDATESERVICE'
+[Unit]
+Description=Arch Setup Auto-Update Check
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/update-arch-setup
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+ENDUPDATESERVICE
+
+    cat > /etc/systemd/system/arch-setup-update.timer << ENDUPDATETIMER
+[Unit]
+Description=Arch Setup Auto-Update Check Timer
+Requires=arch-setup-update.service
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=3600
+
+[Install]
+WantedBy=timers.target
+ENDUPDATETIMER
+
+    systemctl daemon-reload
+    systemctl enable arch-setup-update.timer
+    systemctl start arch-setup-update.timer
+    
+    print_success "Auto-update configured"
+    echo -e "\n${GREEN}Update commands:${NC}"
+    echo "  • update-arch-setup - Check and update script"
+    echo "  • update-arch-setup <github_url> - Update from custom URL"
+}
+
+# ============================================================
+# FEATURE 3: SYSTEM UPDATE COMMAND
+# ============================================================
+
+setup_system_update() {
+    print_header "SETTING UP SYSTEM UPDATE COMMANDS"
+    
+    # Create comprehensive update script
+    cat > /usr/local/bin/system-update << 'ENDSYSTEMUPDATE'
+#!/bin/bash
+# Comprehensive system update script
+
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+RED='\033[0;31m'
+NC='\033[0m'
+
+echo -e "${BLUE}===== ARCH LINUX SYSTEM UPDATE =====${NC}"
+echo ""
+
+# Update pacman package list
+echo -e "${YELLOW}1. Updating pacman database...${NC}"
+sudo pacman -Sy
+
+# Full system upgrade
+echo -e "\n${YELLOW}2. Performing full system upgrade...${NC}"
+sudo pacman -Syu --noconfirm
+
+# Update AUR packages (if yay installed)
+if command -v yay &> /dev/null; then
+    echo -e "\n${YELLOW}3. Updating AUR packages...${NC}"
+    yay -Syu --noconfirm
+else
+    echo -e "\n${YELLOW}3. Yay not installed, skipping AUR updates${NC}"
+fi
+
+# Update Snap packages (if installed)
+if command -v snap &> /dev/null; then
+    echo -e "\n${YELLOW}4. Updating Snap packages...${NC}"
+    sudo snap refresh
+else
+    echo -e "\n${YELLOW}4. Snap not installed, skipping Snap updates${NC}"
+fi
+
+# Clean cache
+echo -e "\n${YELLOW}5. Cleaning package cache...${NC}"
+sudo pacman -Sc --noconfirm
+
+# Update font cache
+echo -e "\n${YELLOW}6. Updating font cache...${NC}"
+fc-cache -fv
+
+# Check if reboot needed
+if [ -f /var/run/reboot-required ]; then
+    echo -e "\n${RED}⚠ System reboot required!${NC}"
+    echo -e "Run: ${GREEN}sudo reboot${NC}"
+fi
+
+echo -e "\n${GREEN}✓ System update completed!${NC}"
+ENDSYSTEMUPDATE
+
+    chmod +x /usr/local/bin/system-update
+    
+    # Create quick update aliases
+    cat > /usr/local/bin/update-system << 'ENDUPDATE'
+#!/bin/bash
+# Quick alias for system-update
+exec system-update "$@"
+ENDUPDATE
+
+    chmod +x /usr/local/bin/update-system
+    
+    # Create pacman-only update
+    cat > /usr/local/bin/pacman-update << 'ENDPACMANUPDATE'
+#!/bin/bash
+# Update only pacman packages
+
+echo "Updating Arch Linux packages..."
+sudo pacman -Syu --noconfirm
+echo "Done!"
+ENDPACMANUPDATE
+
+    chmod +x /usr/local/bin/pacman-update
+    
+    print_success "System update commands created"
+    echo -e "\n${GREEN}Update commands:${NC}"
+    echo "  • system-update or update-system - Full system update"
+    echo "  • pacman-update - Update pacman packages only"
+}
+
+# ============================================================
+# FEATURE 4: AUTO SECURITY UPDATES
 # ============================================================
 
 setup_auto_security_updates() {
@@ -200,8 +477,6 @@ setup_auto_security_updates() {
     
     cat > /usr/local/bin/security-update << 'ENDSCRIPT'
 #!/bin/bash
-# Automatic security updates script
-
 LOG_FILE="/var/log/security-updates.log"
 DATE=$(date '+%Y-%m-%d %H:%M:%S')
 
@@ -210,14 +485,9 @@ log_message() {
 }
 
 log_message "========== SECURITY UPDATE STARTED =========="
-
-# Update package list
 pacman -Sy --noconfirm 2>&1 | tee -a "$LOG_FILE"
-
-# Update all packages
 pacman -Syu --noconfirm 2>&1 | tee -a "$LOG_FILE"
 
-# Update AUR packages (if yay installed)
 if command -v yay &> /dev/null; then
     yay -Syu --noconfirm 2>&1 | tee -a "$LOG_FILE"
 fi
@@ -264,7 +534,7 @@ ENDTIMER
 }
 
 # ============================================================
-# FEATURE 2: INSTALL PROFESSIONAL FONTS
+# FEATURE 5: INSTALL PROFESSIONAL FONTS
 # ============================================================
 
 install_fonts() {
@@ -298,7 +568,7 @@ install_fonts() {
 }
 
 # ============================================================
-# FEATURE 3: CUSTOMIZE GRUB BOOTLOADER
+# FEATURE 6: CUSTOMIZE GRUB BOOTLOADER
 # ============================================================
 
 customize_grub() {
@@ -337,7 +607,7 @@ ENDGRUB
 }
 
 # ============================================================
-# FEATURE 4: WIFI MANAGEMENT
+# FEATURE 7: WIFI MANAGEMENT
 # ============================================================
 
 setup_wifi_management() {
@@ -382,7 +652,7 @@ ENDWIFI
 }
 
 # ============================================================
-# FEATURE 5: DNS CONFIGURATION
+# FEATURE 8: DNS CONFIGURATION
 # ============================================================
 
 configure_dns() {
@@ -472,7 +742,6 @@ icon-theme-name=Papirus
 font-name=Roboto 11
 ENDLIGHTDM
         
-        # Configure LightDM to use Xfce4
         cat > /etc/lightdm/lightdm.conf << 'ENDLIGHTDMCONF'
 [Seat:*]
 session=xfce
@@ -749,6 +1018,7 @@ command -v vlc &>/dev/null && echo "✓ VLC" || echo "✗ VLC"
 command -v gnome-calculator &>/dev/null && echo "✓ Calculator" || echo "✗ Calculator"
 command -v startxfce4 &>/dev/null && echo "✓ Xfce4" || echo "✗ Xfce4"
 command -v nano &>/dev/null && echo "✓ Nano" || echo "✗ Nano"
+command -v git &>/dev/null && echo "✓ Git" || echo "✗ Git"
 ENDTOOL
 
     chmod +x /usr/local/bin/check-status
@@ -799,12 +1069,19 @@ ENDCLEANUP
 show_summary() {
     print_header "INSTALLATION COMPLETED"
     
-    echo -e "${GREEN}✓ Text Editor:${NC}"
+    echo -e "${GREEN}✓ Version Control:${NC}"
+    echo "  • Git (version control system)"
+    echo "  • git-clone-and-setup - Clone & setup repos"
+    echo "  • git-quick-status - Check repo status"
+    
+    echo -e "\n${GREEN}✓ Text Editor:${NC}"
     echo "  • Nano (text editor with syntax highlighting)"
-    echo "  • Configuration: /etc/nanorc"
-    echo "  • Line numbers enabled"
-    echo "  • Auto indentation enabled"
-    echo "  • Backup files support"
+    
+    echo -e "\n${GREEN}✓ Update Management:${NC}"
+    echo "  • system-update / update-system - Full system update"
+    echo "  • pacman-update - Update pacman packages"
+    echo "  • update-arch-setup - Update setup script from GitHub"
+    echo "  • Auto-update timer (checks daily)"
     
     echo -e "\n${GREEN}✓ Desktop Environment:${NC}"
     echo "  • Xfce4 (desktop environment)"
@@ -814,77 +1091,47 @@ show_summary() {
     echo "  • Papirus Icon Theme"
     
     echo -e "\n${GREEN}✓ Installed Applications:${NC}"
-    echo "  • Firefox (web browser)"
-    echo "  • VLC Media Player"
-    echo "  • GNOME Calculator"
-    echo "  • IBus (input method)"
-    echo "  • Tailscale (mesh VPN)"
-    echo "  • OpenSSH (remote access)"
-    echo "  • BlueZ + Blueman (Bluetooth)"
-    echo "  • TLP (battery management)"
-    echo "  • yt-dlp + ffmpeg (media tools)"
+    echo "  • Firefox, VLC, GNOME Calculator"
+    echo "  • IBus, Tailscale, OpenSSH, Bluetooth"
+    echo "  • TLP, yt-dlp, ffmpeg"
     
-    echo -e "\n${GREEN}✓ New Features:${NC}"
-    echo "  • Automatic security updates (daily)"
-    echo "  • Professional fonts"
-    echo "  • GRUB bootloader customization"
-    echo "  • WiFi management tools"
-    echo "  • DNS configuration (Cloudflare & Google)"
-    echo "  • Automatic log cleanup"
-    echo "  • System monitoring tools"
-    echo "  • Nano text editor with syntax highlighting"
+    echo -e "\n${YELLOW}📋 QUICK COMMANDS:${NC}"
+    echo -e "  ${CYAN}Update System:${NC}"
+    echo "    system-update              # Full update"
+    echo "    pacman-update              # Pacman only"
+    echo ""
+    echo -e "  ${CYAN}Git Management:${NC}"
+    echo "    git-clone-and-setup <url>  # Clone & setup"
+    echo "    git-quick-status <dir>     # Check status"
+    echo ""
+    echo -e "  ${CYAN}Script Management:${NC}"
+    echo "    update-arch-setup          # Update from GitHub"
+    echo "    update-arch-setup <url>    # Update from custom URL"
+    echo ""
+    echo -e "  ${CYAN}Text Editing:${NC}"
+    echo "    nano filename              # Edit file"
+    echo ""
+    echo -e "  ${CYAN}System Info:${NC}"
+    echo "    check-status               # Check services"
+    echo "    cleanup-manager status     # View cleanup schedule"
     
-    echo -e "\n${YELLOW}📋 NANO USAGE:${NC}"
-    echo -e "  ${CYAN}Edit a file:${NC}"
-    echo "    nano filename.txt"
-    echo ""
-    echo -e "  ${CYAN}Create new file:${NC}"
-    echo "    nano newfile.txt"
-    echo ""
-    echo -e "  ${CYAN}Show Nano help:${NC}"
-    echo "    nano --help"
-    echo "    nano-setup"
-    echo ""
-    echo -e "  ${CYAN}Common shortcuts:${NC}"
-    echo "    Ctrl+O       - Save"
-    echo "    Ctrl+X       - Exit"
-    echo "    Ctrl+W       - Find"
-    echo "    Ctrl+G       - Help"
-    echo "    Alt+Shift+3  - Toggle line numbers"
+    echo -e "\n${YELLOW}📂 SCRIPT LOCATION:${NC}"
+    echo "  Scripts stored at: $SCRIPT_DIR"
+    echo "  Backups: $SCRIPT_DIR/backups"
+    
+    echo -e "\n${YELLOW}🔄 HOW TO UPDATE SCRIPT FROM GITHUB:${NC}"
+    echo "  1. Upload script to GitHub"
+    echo "  2. Edit GITHUB_REPO in script: https://raw.githubusercontent.com/YOUR_USERNAME/YOUR_REPO/main"
+    echo "  3. Run: update-arch-setup"
+    echo "  4. Auto-update checks daily at $UPDATE_CHECK_HOUR:00"
     
     echo -e "\n${YELLOW}📋 HOW TO START GUI:${NC}"
-    echo -e "  ${CYAN}Option 1 - Automatic (Recommended):${NC}"
-    echo "    sudo systemctl start lightdm"
-    echo ""
-    echo -e "  ${CYAN}Option 2 - Manual:${NC}"
-    echo "    startxfce4"
-    echo ""
-    echo -e "  ${CYAN}Option 3 - From PowerShell (WSL):${NC}"
-    echo "    wsl -d archlinux -- systemctl start lightdm"
-    
-    echo -e "\n${YELLOW}📋 USAGE INSTRUCTIONS:${NC}"
-    echo -e "1. ${CYAN}Check system status:${NC} check-status"
-    echo -e "2. ${CYAN}Edit files:${NC} nano filename"
-    echo -e "3. ${CYAN}WiFi management:${NC} wifi {gui|tui|on|off|list|connect}"
-    echo -e "4. ${CYAN}Test DNS:${NC} dns-test"
-    echo -e "5. ${CYAN}Manage log cleanup:${NC} cleanup-manager {run|status|logs}"
-    
-    echo -e "\n${GREEN}📁 Important Logs:${NC}"
-    echo "  • Security updates: /var/log/security-updates.log"
-    echo "  • Log cleanup: /var/log/cleanup.log"
-    echo "  • Nano backups: ~/.nano_backups/"
-    
-    echo -e "\n${RED}⚠ IMPORTANT NOTES:${NC}"
-    echo "  • System reboot recommended to fully apply changes"
-    echo "  • Run 'sudo systemctl start lightdm' to start GUI"
-    echo "  • Or use 'startxfce4' for manual X startup"
-    echo "  • Nano is now configured with syntax highlighting"
-    echo "  • Type 'nano-setup' for Nano usage help"
-    echo "  • Automatic updates run daily at 2 AM"
-    echo "  • Log cleanup runs daily at ${CLEANUP_HOUR}:00 AM"
+    echo "  sudo systemctl start lightdm"
+    echo "  or"
+    echo "  startxfce4"
     
     echo -e "\n${GREEN}========================================${NC}"
-    echo -e "${GREEN}  🚀 SYSTEM WITH GUI & NANO READY!  ${NC}"
+    echo -e "${GREEN}  🚀 SYSTEM FULLY CONFIGURED!  ${NC}"
     echo -e "${GREEN}========================================${NC}"
 }
 
@@ -900,7 +1147,7 @@ main() {
     fi
     
     clear
-    print_header "ARCH LINUX INSTALLATION & OPTIMIZATION WITH GUI & NANO"
+    print_header "ARCH LINUX COMPLETE SETUP WITH GIT & AUTO-UPDATE"
     echo -e "${CYAN}Time: $(date '+%H:%M:%S %d/%m/%Y')${NC}"
     echo -e "${CYAN}User: $(get_current_user)${NC}"
     
@@ -910,7 +1157,7 @@ main() {
     backup_config
     
     echo -e "\n${YELLOW}⚠ Continue with installation?${NC}"
-    echo "This script will install GUI, Nano, and other applications."
+    echo "This will install GUI, Git, Nano, and auto-update features."
     read -p "Press y/Y to continue, any other key to cancel: " -n 1 -r
     echo
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
@@ -919,12 +1166,15 @@ main() {
     fi
     
     # Main installation steps
-    install_nano  # Install Nano first
+    install_git
+    install_nano
+    setup_auto_update
+    setup_system_update
     remove_xfce4_panel
     install_desktop_environment
     install_applications
     
-    # New features
+    # Features
     setup_auto_security_updates
     install_fonts
     customize_grub
@@ -937,9 +1187,6 @@ main() {
     create_tools
     
     # First run
-    print_step "Running initial log cleanup..."
-    systemctl start log-cleanup.service 2>/dev/null || true
-    
     print_step "Running initial security update..."
     systemctl start security-update.service 2>/dev/null || true
     
