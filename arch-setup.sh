@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ============================================================
-# ARCH LINUX INSTALLATION & OPTIMIZATION SCRIPT
+# ARCH LINUX INSTALLATION & OPTIMIZATION SCRIPT WITH GUI
 # ============================================================
 
 set -e
@@ -73,8 +73,8 @@ check_internet() {
 check_disk_space() {
     print_step "Checking disk space..."
     local available=$(df -BG / | awk 'NR==2 {print $4}' | sed 's/G//')
-    if [ "$available" -lt 10 ]; then
-        print_error "Disk space < 10GB ($available GB)! Not enough for installation."
+    if [ "$available" -lt 15 ]; then
+        print_error "Disk space < 15GB ($available GB)! Not enough for installation with GUI."
         exit 1
     fi
     print_success "Disk space: $available GB (sufficient)"
@@ -92,6 +92,103 @@ backup_config() {
     [ -f /etc/default/grub ] && cp /etc/default/grub "$backup_dir/" 2>/dev/null
     
     print_success "Backup saved at: $backup_dir"
+}
+
+# ============================================================
+# FEATURE 0: INSTALL NANO TEXT EDITOR
+# ============================================================
+
+install_nano() {
+    print_header "INSTALLING NANO TEXT EDITOR"
+    
+    print_step "Installing Nano..."
+    if pacman -S --noconfirm nano; then
+        print_success "Nano installed successfully"
+        
+        # Create .nanorc configuration file
+        print_step "Configuring Nano..."
+        cat > /etc/nanorc << 'ENDNANORC'
+# Nano configuration file
+
+# Use smooth scrolling
+set smooth
+
+# Use auto indentation
+set autoindent
+
+# Display line numbers
+set linenumbers
+
+# Show title bar
+set titlecolor brightwhite,blue
+
+# Show status bar
+set statuscolor brightwhite,blue
+
+# Show help shortcut
+set showcursor
+
+# Enable syntax highlighting
+include "/usr/share/nano/*.nanorc"
+
+# Backup files
+set backup
+set backupdir "~/.nano_backups"
+
+# Allow wrapping
+set nowrap
+
+# Color scheme
+set color brightwhite,blue "^..*"
+set color green "^(### |## |# )"
+set color brightgreen "[[:space:]]+$"
+
+# Tab width
+set tabsize 4
+set tabstospaces
+ENDNANORC
+
+        # Create nano backups directory
+        mkdir -p /root/.nano_backups
+        
+        # Create user skeleton nanorc
+        cp /etc/nanorc /etc/skel/.nanorc
+        mkdir -p /etc/skel/.nano_backups
+        
+        print_success "Nano configured with syntax highlighting and line numbers"
+        
+        # Create nano aliases
+        cat > /usr/local/bin/nano-setup << 'ENDNANOSETUP'
+#!/bin/bash
+# Nano setup helper
+
+echo "Nano editor setup options:"
+echo "1. Edit a file: nano <filename>"
+echo "2. Create new file: nano newfile.txt"
+echo "3. View nano help: nano --help"
+echo "4. Enter nano and press Ctrl+G for help"
+echo ""
+echo "Common Nano shortcuts:"
+echo "  Ctrl+O       - Save file"
+echo "  Ctrl+X       - Exit"
+echo "  Ctrl+W       - Find text"
+echo "  Ctrl+R       - Replace text"
+echo "  Ctrl+G       - Show help"
+echo "  Ctrl+A       - Go to line start"
+echo "  Ctrl+E       - Go to line end"
+echo "  Ctrl+V       - Scroll down"
+echo "  Ctrl+Y       - Scroll up"
+echo "  Alt+Shift+3  - Toggle line numbers"
+echo "  Ctrl+/       - Go to line number"
+ENDNANOSETUP
+
+        chmod +x /usr/local/bin/nano-setup
+        
+        print_success "Nano aliases and helpers created"
+    else
+        print_error "Failed to install Nano"
+        return 1
+    fi
 }
 
 # ============================================================
@@ -123,11 +220,6 @@ pacman -Syu --noconfirm 2>&1 | tee -a "$LOG_FILE"
 # Update AUR packages (if yay installed)
 if command -v yay &> /dev/null; then
     yay -Syu --noconfirm 2>&1 | tee -a "$LOG_FILE"
-fi
-
-# Update Snap packages
-if command -v snap &> /dev/null; then
-    snap refresh 2>&1 | tee -a "$LOG_FILE"
 fi
 
 log_message "========== SECURITY UPDATE COMPLETED =========="
@@ -168,8 +260,7 @@ ENDTIMER
     systemctl enable security-update.timer
     systemctl start security-update.timer
 
-    print_success "Automatic security updates configured to run daily at 2 AM"
-    print_success "Log: /var/log/security-updates.log"
+    print_success "Automatic security updates configured"
 }
 
 # ============================================================
@@ -215,10 +306,7 @@ customize_grub() {
     
     if ! command -v grub-mkconfig &> /dev/null; then
         print_warning "GRUB not installed! Installing..."
-        pacman -S --noconfirm grub efibootmgr
-        grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=GRUB 2>/dev/null || \
-        grub-install --target=i386-pc /dev/sda 2>/dev/null || \
-        print_warning "Cannot install GRUB, manual configuration needed"
+        pacman -S --noconfirm grub efibootmgr 2>/dev/null || pacman -S --noconfirm grub
     fi
     
     print_step "Configuring GRUB..."
@@ -226,7 +314,6 @@ customize_grub() {
     cp /etc/default/grub /etc/default/grub.bak 2>/dev/null || true
     
     cat > /etc/default/grub << 'ENDGRUB'
-# GRUB bootloader configuration
 GRUB_DEFAULT=0
 GRUB_TIMEOUT=5
 GRUB_TIMEOUT_STYLE=menu
@@ -244,12 +331,7 @@ ENDGRUB
 
     mkdir -p /usr/share/grub
     
-    if command -v convert &> /dev/null; then
-        convert -size 1920x1080 gradient:darkblue-black /usr/share/grub/background.png 2>/dev/null || true
-    fi
-    
-    grub-mkconfig -o /boot/grub/grub.cfg 2>/dev/null || \
-        print_warning "Cannot update GRUB, manual configuration needed"
+    grub-mkconfig -o /boot/grub/grub.cfg 2>/dev/null || print_warning "Cannot update GRUB"
     
     print_success "GRUB bootloader customized"
 }
@@ -275,8 +357,6 @@ setup_wifi_management() {
     
     cat > /usr/local/bin/wifi << 'ENDWIFI'
 #!/bin/bash
-# WiFi Manager Tool
-
 if [ "$1" = "gui" ]; then
     nm-connection-editor
 elif [ "$1" = "tui" ]; then
@@ -294,22 +374,11 @@ elif [ -z "$1" ]; then
     nmcli dev wifi list | head -20
 else
     echo "Usage: wifi {gui|tui|on|off|list|connect SSID}"
-    echo "  gui      - Open WiFi GUI"
-    echo "  tui      - Open Terminal UI"
-    echo "  on/off   - Turn WiFi on/off"
-    echo "  list     - List WiFi networks"
-    echo "  connect  - Connect to SSID"
 fi
 ENDWIFI
 
     chmod +x /usr/local/bin/wifi
-    
     print_success "WiFi Manager configured"
-    echo -e "\n${GREEN}Usage:${NC}"
-    echo "  wifi           - List networks"
-    echo "  wifi gui       - Open GUI"
-    echo "  wifi tui       - Open TUI"
-    echo "  wifi connect SSID - Connect to network"
 }
 
 # ============================================================
@@ -324,14 +393,10 @@ configure_dns() {
     cp /etc/resolv.conf /etc/resolv.conf.bak 2>/dev/null || true
     
     cat > /etc/resolv.conf << 'ENDDNS'
-# Cloudflare DNS
 nameserver 1.1.1.1
 nameserver 1.0.0.1
-
-# Google DNS (Backup)
 nameserver 8.8.8.8
 nameserver 8.8.4.4
-
 options edns0
 ENDDNS
     
@@ -349,26 +414,15 @@ ENDDNS2
     cat > /usr/local/bin/dns-test << 'ENDDNSTEST'
 #!/bin/bash
 echo "===== DNS TEST ====="
-echo ""
 echo "1. Cloudflare (1.1.1.1):"
 dig @1.1.1.1 archlinux.org +short 2>/dev/null || echo "  No connection"
 echo ""
 echo "2. Google (8.8.8.8):"
 dig @8.8.8.8 archlinux.org +short 2>/dev/null || echo "  No connection"
-echo ""
-echo "3. Current DNS:"
-cat /etc/resolv.conf | grep nameserver
 ENDDNSTEST
 
     chmod +x /usr/local/bin/dns-test
-    
-    if command -v dig &>/dev/null; then
-        dns-test
-    else
-        print_warning "dig not available, skipping DNS test"
-    fi
-    
-    print_success "DNS configured (Cloudflare 1.1.1.1 & Google 8.8.8.8)"
+    print_success "DNS configured"
 }
 
 # ============================================================
@@ -388,148 +442,27 @@ remove_xfce4_panel() {
 }
 
 # ============================================================
-# PART 2: INSTALL APPLICATIONS
+# PART 2: INSTALL XFCE4 DESKTOP ENVIRONMENT
 # ============================================================
 
-install_applications() {
-    print_header "INSTALLING APPLICATIONS"
+install_desktop_environment() {
+    print_header "INSTALLING XFCE4 DESKTOP ENVIRONMENT"
     
-    print_step "Updating system..."
-    pacman -Syu --noconfirm
-    print_success "System updated"
-
-    print_step "1. Installing Input Method (IBus)..."
-    # Fixed: Only install base ibus package
-    if pacman -S --noconfirm ibus; then
-        cat > /etc/environment << 'ENDIBUS'
-GTK_IM_MODULE=ibus
-QT_IM_MODULE=ibus
-XMODIFIERS=@im=ibus
-ENDIBUS
-        print_success "IBus installed"
+    print_step "1. Installing X Server..."
+    if pacman -S --noconfirm xorg-server xorg-xinit xorg-xrandr mesa 2>/dev/null; then
+        print_success "X Server installed"
     else
-        print_warning "IBus installation may have issues, continuing..."
+        print_warning "X Server installation may have issues"
     fi
 
-    print_step "2. Installing Plank..."
-    if pacman -S --noconfirm plank; then
-        mkdir -p /etc/skel/.config/plank/dock1/
-        print_success "Plank installed"
+    print_step "2. Installing Xfce4 Desktop Environment..."
+    if pacman -S --noconfirm xfce4 xfce4-goodies 2>/dev/null; then
+        print_success "Xfce4 installed"
     else
-        print_warning "Plank installation failed"
+        print_warning "Xfce4 installation may have issues"
     fi
 
-    print_step "3. Installing Firefox..."
-    if pacman -S --noconfirm firefox; then
-        print_success "Firefox installed"
-    else
-        print_warning "Firefox installation failed"
-    fi
-
-    print_step "4. Installing VLC..."
-    if pacman -S --noconfirm vlc libdvdcss libdvdread libdvdnav 2>/dev/null; then
-        print_success "VLC installed"
-    else
-        pacman -S --noconfirm vlc 2>/dev/null && print_success "VLC installed (without DVD support)" || print_warning "VLC installation failed"
-    fi
-
-    print_step "5. Installing Forecast..."
-    if ! command -v yay &> /dev/null; then
-        print_step "Installing yay (AUR helper)..."
-        pacman -S --noconfirm git base-devel 2>/dev/null || print_warning "Git/base-devel installation failed"
-        git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin 2>/dev/null || {
-            print_warning "Failed to clone yay-bin"
-            mkdir -p /tmp/yay-bin
-        }
-        if [ -d /tmp/yay-bin ] && [ -f /tmp/yay-bin/PKGBUILD ]; then
-            cd /tmp/yay-bin
-            makepkg -si --noconfirm 2>/dev/null || print_warning "yay build failed"
-            cd /
-        fi
-        rm -rf /tmp/yay-bin
-    fi
-    if command -v yay &> /dev/null; then
-        yay -S --noconfirm forecast 2>/dev/null && print_success "Forecast installed" || print_warning "Forecast installation failed"
-    else
-        print_warning "yay not available, skipping Forecast"
-    fi
-
-    print_step "6. Installing Tailscale..."
-    if pacman -S --noconfirm tailscale; then
-        systemctl enable tailscaled 2>/dev/null || true
-        systemctl start tailscaled 2>/dev/null || true
-        print_success "Tailscale installed"
-    else
-        print_warning "Tailscale installation failed"
-    fi
-
-    print_step "7. Installing OpenSSH..."
-    if pacman -S --noconfirm openssh; then
-        systemctl enable sshd 2>/dev/null || true
-        systemctl start sshd 2>/dev/null || true
-        print_success "OpenSSH installed"
-    else
-        print_warning "OpenSSH installation failed"
-    fi
-
-    print_step "8. Installing Bluetooth..."
-    if pacman -S --noconfirm bluez bluez-utils blueman; then
-        systemctl enable bluetooth 2>/dev/null || true
-        systemctl start bluetooth 2>/dev/null || true
-        local current_user=$(get_current_user)
-        usermod -aG lp "$current_user" 2>/dev/null || true
-        print_success "Bluetooth installed"
-    else
-        print_warning "Bluetooth installation failed"
-    fi
-
-    print_step "9. Installing TLP (Battery Manager)..."
-    if pacman -S --noconfirm tlp tlp-rdw; then
-        cat > /etc/tlp.conf << ENDTLP
-START_CHARGE_THRESH_BAT0=$START_CHARGE
-STOP_CHARGE_THRESH_BAT0=$STOP_CHARGE
-ENDTLP
-        systemctl enable tlp 2>/dev/null || true
-        systemctl start tlp 2>/dev/null || true
-        print_success "TLP installed (battery threshold: $START_CHARGE%-$STOP_CHARGE%)"
-    else
-        print_warning "TLP installation failed"
-    fi
-
-    print_step "10. Installing yt-dlp..."
-    if pacman -S --noconfirm yt-dlp ffmpeg 2>/dev/null; then
-        print_success "yt-dlp installed"
-    else
-        pacman -S --noconfirm yt-dlp 2>/dev/null && print_success "yt-dlp installed (without ffmpeg)" || print_warning "yt-dlp installation failed"
-    fi
-
-    print_step "11. Installing Intel Graphics Drivers..."
-    if pacman -S --noconfirm mesa lib32-mesa xf86-video-intel vulkan-intel lib32-vulkan-intel intel-media-driver 2>/dev/null; then
-        print_success "Intel drivers installed"
-    else
-        pacman -S --noconfirm mesa 2>/dev/null && print_success "Mesa installed (graphics)" || print_warning "Graphics driver installation failed"
-    fi
-
-    print_step "12. Installing GNOME Calculator..."
-    if pacman -S --noconfirm gnome-calculator 2>/dev/null; then
-        print_success "GNOME Calculator installed"
-    else
-        print_warning "GNOME Calculator installation failed"
-    fi
-
-    print_step "13. Installing Additional Packages..."
-    pacman -S --noconfirm networkmanager wpa_supplicant wireless_tools logrotate \
-        gstreamer gst-plugins-base gst-plugins-good 2>/dev/null || print_warning "Some additional packages may not be available"
-    print_success "Additional packages installed"
-
-    print_step "14. Installing Papirus Icon Theme..."
-    if pacman -S --noconfirm papirus-icon-theme 2>/dev/null; then
-        print_success "Papirus Icon Theme installed"
-    else
-        print_warning "Papirus Icon Theme installation failed"
-    fi
-
-    print_step "15. Installing LightDM Display Manager..."
+    print_step "3. Installing LightDM Display Manager..."
     if pacman -S --noconfirm lightdm lightdm-gtk-greeter 2>/dev/null; then
         mkdir -p /etc/lightdm/lightdm-gtk-greeter.conf.d
         cat > /etc/lightdm/lightdm-gtk-greeter.conf.d/99_theme.conf << 'ENDLIGHTDM'
@@ -538,13 +471,22 @@ theme-name=Arc-Dark
 icon-theme-name=Papirus
 font-name=Roboto 11
 ENDLIGHTDM
+        
+        # Configure LightDM to use Xfce4
+        cat > /etc/lightdm/lightdm.conf << 'ENDLIGHTDMCONF'
+[Seat:*]
+session=xfce
+user-session=xfce
+greeter-session=lightdm-gtk-greeter
+ENDLIGHTDMCONF
+        
         systemctl enable lightdm 2>/dev/null || true
-        print_success "LightDM installed"
+        print_success "LightDM installed and configured"
     else
-        print_warning "LightDM installation failed"
+        print_warning "LightDM installation may have issues"
     fi
 
-    print_step "16. Installing Plymouth Boot Splash..."
+    print_step "4. Installing Plymouth Boot Splash..."
     if pacman -S --noconfirm plymouth 2>/dev/null; then
         mkdir -p /usr/share/plymouth/themes/dark-planet
         
@@ -564,20 +506,123 @@ ENDLIGHTDM
         print_warning "Plymouth installation failed"
     fi
 
-    print_step "17. Setting up Autostart Applications..."
+    print_step "5. Creating .xinitrc for manual X startup..."
+    cat > /etc/skel/.xinitrc << 'ENDXINITRC'
+#!/bin/bash
+exec startxfce4
+ENDXINITRC
+    
+    chmod +x /etc/skel/.xinitrc
+    print_success ".xinitrc created"
+}
+
+# ============================================================
+# PART 3: INSTALL APPLICATIONS
+# ============================================================
+
+install_applications() {
+    print_header "INSTALLING APPLICATIONS"
+    
+    print_step "Updating system..."
+    pacman -Syu --noconfirm
+    print_success "System updated"
+
+    print_step "1. Installing Input Method (IBus)..."
+    if pacman -S --noconfirm ibus; then
+        cat > /etc/environment << 'ENDIBUS'
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
+ENDIBUS
+        print_success "IBus installed"
+    else
+        print_warning "IBus installation may have issues"
+    fi
+
+    print_step "2. Installing Firefox..."
+    if pacman -S --noconfirm firefox; then
+        print_success "Firefox installed"
+    else
+        print_warning "Firefox installation failed"
+    fi
+
+    print_step "3. Installing VLC..."
+    if pacman -S --noconfirm vlc 2>/dev/null; then
+        print_success "VLC installed"
+    else
+        print_warning "VLC installation failed"
+    fi
+
+    print_step "4. Installing Tailscale..."
+    if pacman -S --noconfirm tailscale; then
+        systemctl enable tailscaled 2>/dev/null || true
+        systemctl start tailscaled 2>/dev/null || true
+        print_success "Tailscale installed"
+    else
+        print_warning "Tailscale installation failed"
+    fi
+
+    print_step "5. Installing OpenSSH..."
+    if pacman -S --noconfirm openssh; then
+        systemctl enable sshd 2>/dev/null || true
+        systemctl start sshd 2>/dev/null || true
+        print_success "OpenSSH installed"
+    else
+        print_warning "OpenSSH installation failed"
+    fi
+
+    print_step "6. Installing Bluetooth..."
+    if pacman -S --noconfirm bluez bluez-utils blueman; then
+        systemctl enable bluetooth 2>/dev/null || true
+        systemctl start bluetooth 2>/dev/null || true
+        print_success "Bluetooth installed"
+    else
+        print_warning "Bluetooth installation failed"
+    fi
+
+    print_step "7. Installing TLP (Battery Manager)..."
+    if pacman -S --noconfirm tlp tlp-rdw; then
+        cat > /etc/tlp.conf << ENDTLP
+START_CHARGE_THRESH_BAT0=$START_CHARGE
+STOP_CHARGE_THRESH_BAT0=$STOP_CHARGE
+ENDTLP
+        systemctl enable tlp 2>/dev/null || true
+        systemctl start tlp 2>/dev/null || true
+        print_success "TLP installed"
+    else
+        print_warning "TLP installation failed"
+    fi
+
+    print_step "8. Installing yt-dlp..."
+    if pacman -S --noconfirm yt-dlp ffmpeg 2>/dev/null; then
+        print_success "yt-dlp installed"
+    else
+        pacman -S --noconfirm yt-dlp 2>/dev/null && print_success "yt-dlp installed" || print_warning "yt-dlp installation failed"
+    fi
+
+    print_step "9. Installing GNOME Calculator..."
+    if pacman -S --noconfirm gnome-calculator 2>/dev/null; then
+        print_success "GNOME Calculator installed"
+    else
+        print_warning "GNOME Calculator installation failed"
+    fi
+
+    print_step "10. Installing Papirus Icon Theme..."
+    if pacman -S --noconfirm papirus-icon-theme 2>/dev/null; then
+        print_success "Papirus Icon Theme installed"
+    else
+        print_warning "Papirus Icon Theme installation failed"
+    fi
+
+    print_step "11. Installing Additional Packages..."
+    pacman -S --noconfirm networkmanager wpa_supplicant wireless_tools logrotate \
+        gstreamer gst-plugins-base gst-plugins-good 2>/dev/null || print_warning "Some packages may not be available"
+    print_success "Additional packages installed"
+
+    print_step "12. Setting up Autostart Applications..."
     mkdir -p /etc/skel/.config/autostart
     
-    cat > /etc/skel/.config/autostart/plank.desktop << 'ENDAUTO'
-[Desktop Entry]
-Type=Application
-Name=Plank
-Exec=plank
-Hidden=false
-NoDisplay=false
-X-GNOME-Autostart-enabled=true
-ENDAUTO
-
-    cat > /etc/skel/.config/autostart/ibus.desktop << 'ENDAUTO2'
+    cat > /etc/skel/.config/autostart/ibus.desktop << 'ENDAUTO'
 [Desktop Entry]
 Type=Application
 Name=IBus
@@ -585,13 +630,13 @@ Exec=ibus-daemon -drx
 Hidden=false
 NoDisplay=false
 X-GNOME-Autostart-enabled=true
-ENDAUTO2
+ENDAUTO
 
     print_success "Autostart applications configured"
 }
 
 # ============================================================
-# PART 3: LOG CLEANUP SCRIPT
+# PART 4: LOG CLEANUP SCRIPT
 # ============================================================
 
 create_cleanup_script() {
@@ -629,7 +674,7 @@ ENDCLEANUP
 }
 
 # ============================================================
-# PART 4: SYSTEMD TIMER
+# PART 5: SYSTEMD TIMER
 # ============================================================
 
 setup_systemd_timer() {
@@ -668,11 +713,11 @@ ENDTIMER
     systemctl enable log-cleanup.timer
     systemctl start log-cleanup.timer
     
-    print_success "Systemd timer installed (runs daily at ${CLEANUP_HOUR}:00 AM)"
+    print_success "Systemd timer installed"
 }
 
 # ============================================================
-# PART 5: SYSTEM TOOLS
+# PART 6: SYSTEM TOOLS
 # ============================================================
 
 create_tools() {
@@ -686,14 +731,13 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 echo -e "${YELLOW}===== SERVICE STATUS =====${NC}"
+echo "LightDM: $(systemctl is-active lightdm 2>/dev/null || echo 'inactive')"
+echo "Xfce4: $(pgrep xfce4-panel > /dev/null && echo 'running' || echo 'stopped')"
 echo "Tailscale: $(systemctl is-active tailscaled 2>/dev/null || echo 'inactive')"
 echo "SSH: $(systemctl is-active sshd 2>/dev/null || echo 'inactive')"
 echo "Bluetooth: $(systemctl is-active bluetooth 2>/dev/null || echo 'inactive')"
 echo "TLP: $(systemctl is-active tlp 2>/dev/null || echo 'inactive')"
-echo "LightDM: $(systemctl is-active lightdm 2>/dev/null || echo 'inactive')"
 echo "NetworkManager: $(systemctl is-active NetworkManager 2>/dev/null || echo 'inactive')"
-echo "Log Cleanup Timer: $(systemctl is-active log-cleanup.timer 2>/dev/null || echo 'inactive')"
-echo "Security Update Timer: $(systemctl is-active security-update.timer 2>/dev/null || echo 'inactive')"
 echo ""
 
 echo -e "${YELLOW}===== DISK USAGE =====${NC}"
@@ -703,8 +747,8 @@ echo -e "\n${YELLOW}===== INSTALLED APPLICATIONS =====${NC}"
 command -v firefox &>/dev/null && echo "✓ Firefox" || echo "✗ Firefox"
 command -v vlc &>/dev/null && echo "✓ VLC" || echo "✗ VLC"
 command -v gnome-calculator &>/dev/null && echo "✓ Calculator" || echo "✗ Calculator"
-command -v plank &>/dev/null && echo "✓ Plank" || echo "✗ Plank"
-command -v yt-dlp &>/dev/null && echo "✓ yt-dlp" || echo "✗ yt-dlp"
+command -v startxfce4 &>/dev/null && echo "✓ Xfce4" || echo "✗ Xfce4"
+command -v nano &>/dev/null && echo "✓ Nano" || echo "✗ Nano"
 ENDTOOL
 
     chmod +x /usr/local/bin/check-status
@@ -755,52 +799,92 @@ ENDCLEANUP
 show_summary() {
     print_header "INSTALLATION COMPLETED"
     
-    echo -e "${GREEN}✓ Installed Applications:${NC}"
-    echo "  • IBus (input method)"
-    echo "  • Plank (application dock)"
+    echo -e "${GREEN}✓ Text Editor:${NC}"
+    echo "  • Nano (text editor with syntax highlighting)"
+    echo "  • Configuration: /etc/nanorc"
+    echo "  • Line numbers enabled"
+    echo "  • Auto indentation enabled"
+    echo "  • Backup files support"
+    
+    echo -e "\n${GREEN}✓ Desktop Environment:${NC}"
+    echo "  • Xfce4 (desktop environment)"
+    echo "  • LightDM (display manager)"
+    echo "  • X Server (display server)"
+    echo "  • Plymouth (boot splash)"
+    echo "  • Papirus Icon Theme"
+    
+    echo -e "\n${GREEN}✓ Installed Applications:${NC}"
     echo "  • Firefox (web browser)"
     echo "  • VLC Media Player"
-    echo "  • Forecast (weather app)"
+    echo "  • GNOME Calculator"
+    echo "  • IBus (input method)"
     echo "  • Tailscale (mesh VPN)"
     echo "  • OpenSSH (remote access)"
     echo "  • BlueZ + Blueman (Bluetooth)"
     echo "  • TLP (battery management)"
     echo "  • yt-dlp + ffmpeg (media tools)"
-    echo "  • Intel drivers (graphics)"
-    echo "  • GNOME Calculator"
-    echo "  • Papirus Icon Theme"
-    echo "  • LightDM Webkit (display manager)"
-    echo "  • Plymouth (boot splash)"
-    echo "  • Professional fonts"
     
     echo -e "\n${GREEN}✓ New Features:${NC}"
     echo "  • Automatic security updates (daily)"
-    echo "  • Professional fonts for office work"
+    echo "  • Professional fonts"
     echo "  • GRUB bootloader customization"
     echo "  • WiFi management tools"
     echo "  • DNS configuration (Cloudflare & Google)"
     echo "  • Automatic log cleanup"
     echo "  • System monitoring tools"
+    echo "  • Nano text editor with syntax highlighting"
+    
+    echo -e "\n${YELLOW}📋 NANO USAGE:${NC}"
+    echo -e "  ${CYAN}Edit a file:${NC}"
+    echo "    nano filename.txt"
+    echo ""
+    echo -e "  ${CYAN}Create new file:${NC}"
+    echo "    nano newfile.txt"
+    echo ""
+    echo -e "  ${CYAN}Show Nano help:${NC}"
+    echo "    nano --help"
+    echo "    nano-setup"
+    echo ""
+    echo -e "  ${CYAN}Common shortcuts:${NC}"
+    echo "    Ctrl+O       - Save"
+    echo "    Ctrl+X       - Exit"
+    echo "    Ctrl+W       - Find"
+    echo "    Ctrl+G       - Help"
+    echo "    Alt+Shift+3  - Toggle line numbers"
+    
+    echo -e "\n${YELLOW}📋 HOW TO START GUI:${NC}"
+    echo -e "  ${CYAN}Option 1 - Automatic (Recommended):${NC}"
+    echo "    sudo systemctl start lightdm"
+    echo ""
+    echo -e "  ${CYAN}Option 2 - Manual:${NC}"
+    echo "    startxfce4"
+    echo ""
+    echo -e "  ${CYAN}Option 3 - From PowerShell (WSL):${NC}"
+    echo "    wsl -d archlinux -- systemctl start lightdm"
     
     echo -e "\n${YELLOW}📋 USAGE INSTRUCTIONS:${NC}"
     echo -e "1. ${CYAN}Check system status:${NC} check-status"
-    echo -e "2. ${CYAN}WiFi management:${NC} wifi {gui|tui|on|off|list|connect}"
-    echo -e "3. ${CYAN}Test DNS:${NC} dns-test"
-    echo -e "4. ${CYAN}View security logs:${NC} cat /var/log/security-updates.log"
+    echo -e "2. ${CYAN}Edit files:${NC} nano filename"
+    echo -e "3. ${CYAN}WiFi management:${NC} wifi {gui|tui|on|off|list|connect}"
+    echo -e "4. ${CYAN}Test DNS:${NC} dns-test"
     echo -e "5. ${CYAN}Manage log cleanup:${NC} cleanup-manager {run|status|logs}"
     
     echo -e "\n${GREEN}📁 Important Logs:${NC}"
     echo "  • Security updates: /var/log/security-updates.log"
-    echo "  • Log cleanup reports: /var/log/cleanup.log"
+    echo "  • Log cleanup: /var/log/cleanup.log"
+    echo "  • Nano backups: ~/.nano_backups/"
     
     echo -e "\n${RED}⚠ IMPORTANT NOTES:${NC}"
-    echo "  • System reboot required to apply LightDM and Plymouth"
+    echo "  • System reboot recommended to fully apply changes"
+    echo "  • Run 'sudo systemctl start lightdm' to start GUI"
+    echo "  • Or use 'startxfce4' for manual X startup"
+    echo "  • Nano is now configured with syntax highlighting"
+    echo "  • Type 'nano-setup' for Nano usage help"
     echo "  • Automatic updates run daily at 2 AM"
     echo "  • Log cleanup runs daily at ${CLEANUP_HOUR}:00 AM"
-    echo "  • Some packages may not be available in your repository"
     
     echo -e "\n${GREEN}========================================${NC}"
-    echo -e "${GREEN}  🚀 SYSTEM READY FOR USE!  ${NC}"
+    echo -e "${GREEN}  🚀 SYSTEM WITH GUI & NANO READY!  ${NC}"
     echo -e "${GREEN}========================================${NC}"
 }
 
@@ -816,7 +900,7 @@ main() {
     fi
     
     clear
-    print_header "ARCH LINUX INSTALLATION & OPTIMIZATION"
+    print_header "ARCH LINUX INSTALLATION & OPTIMIZATION WITH GUI & NANO"
     echo -e "${CYAN}Time: $(date '+%H:%M:%S %d/%m/%Y')${NC}"
     echo -e "${CYAN}User: $(get_current_user)${NC}"
     
@@ -826,7 +910,7 @@ main() {
     backup_config
     
     echo -e "\n${YELLOW}⚠ Continue with installation?${NC}"
-    echo "This script will install many applications and modify system configuration."
+    echo "This script will install GUI, Nano, and other applications."
     read -p "Press y/Y to continue, any other key to cancel: " -n 1 -r
     echo
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
@@ -835,7 +919,9 @@ main() {
     fi
     
     # Main installation steps
+    install_nano  # Install Nano first
     remove_xfce4_panel
+    install_desktop_environment
     install_applications
     
     # New features
