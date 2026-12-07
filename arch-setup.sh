@@ -373,7 +373,7 @@ ENDDNSTEST
 remove_xfce4_panel() {
     print_header "REMOVING XFCE4-PANEL"
     
-    if ! pacman -Qs xfce4-panel > /dev/null 2>&1; then
+    if pacman -Qs xfce4-panel > /dev/null 2>&1; then
         print_step "Removing xfce4-panel..."
         pacman -Rns --noconfirm xfce4-panel xfce4-settings xfce4-session xfconf 2>/dev/null || true
         print_success "xfce4-panel removed"
@@ -393,8 +393,9 @@ install_applications() {
     pacman -Syu --noconfirm
     print_success "System updated"
 
-    print_step "1. Installing IBus..."
-    pacman -S --noconfirm ibus ibus-libpinyin ibus-libbopomofo
+    print_step "1. Installing Input Method (IBus)..."
+    # Fixed: removed non-existent packages
+    pacman -S --noconfirm ibus ibus-anthy || print_warning "IBus installation may have issues"
     cat > /etc/environment << 'ENDIBUS'
 GTK_IM_MODULE=ibus
 QT_IM_MODULE=ibus
@@ -417,6 +418,7 @@ ENDIBUS
 
     print_step "5. Installing Forecast..."
     if ! command -v yay &> /dev/null; then
+        print_step "Installing yay (AUR helper)..."
         pacman -S --noconfirm git base-devel
         git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin 2>/dev/null || true
         if [ -d /tmp/yay-bin ]; then
@@ -449,7 +451,7 @@ ENDIBUS
     usermod -aG lp "$current_user" 2>/dev/null || true
     print_success "Bluetooth installed"
 
-    print_step "9. Installing TLP..."
+    print_step "9. Installing TLP (Battery Manager)..."
     pacman -S --noconfirm tlp tlp-rdw
     cat > /etc/tlp.conf << ENDTLP
 START_CHARGE_THRESH_BAT0=$START_CHARGE
@@ -463,7 +465,7 @@ ENDTLP
     pacman -S --noconfirm yt-dlp ffmpeg
     print_success "yt-dlp installed"
 
-    print_step "11. Installing Intel drivers..."
+    print_step "11. Installing Intel Graphics Drivers..."
     pacman -S --noconfirm mesa lib32-mesa xf86-video-intel vulkan-intel lib32-vulkan-intel intel-media-driver 2>/dev/null || true
     print_success "Intel drivers installed"
 
@@ -471,7 +473,7 @@ ENDTLP
     pacman -S --noconfirm gnome-calculator
     print_success "GNOME Calculator installed"
 
-    print_step "13. Installing additional packages..."
+    print_step "13. Installing Additional Packages..."
     pacman -S --noconfirm networkmanager wpa_supplicant wireless_tools logrotate \
         gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly
     print_success "Additional packages installed"
@@ -480,7 +482,7 @@ ENDTLP
     pacman -S --noconfirm papirus-icon-theme
     print_success "Papirus Icon Theme installed"
 
-    print_step "15. Installing LightDM..."
+    print_step "15. Installing LightDM Display Manager..."
     pacman -S --noconfirm lightdm lightdm-gtk-greeter
     mkdir -p /etc/lightdm/lightdm-gtk-greeter.conf.d
     cat > /etc/lightdm/lightdm-gtk-greeter.conf.d/99_theme.conf << 'ENDLIGHTDM'
@@ -492,7 +494,7 @@ ENDLIGHTDM
     systemctl enable lightdm 2>/dev/null || true
     print_success "LightDM installed"
 
-    print_step "16. Installing Plymouth..."
+    print_step "16. Installing Plymouth Boot Splash..."
     pacman -S --noconfirm plymouth
     
     mkdir -p /usr/share/plymouth/themes/dark-planet
@@ -510,7 +512,7 @@ ENDLIGHTDM
     
     print_success "Plymouth installed"
 
-    print_step "17. Setting up autostart applications..."
+    print_step "17. Setting up Autostart Applications..."
     mkdir -p /etc/skel/.config/autostart
     
     cat > /etc/skel/.config/autostart/plank.desktop << 'ENDAUTO'
@@ -741,7 +743,6 @@ show_summary() {
     
     echo -e "\n${RED}⚠ IMPORTANT NOTES:${NC}"
     echo "  • System reboot required to apply LightDM and Plymouth"
-    echo "  • GRUB theme may need manual installation"
     echo "  • Automatic updates run daily at 2 AM"
     echo "  • Log cleanup runs daily at ${CLEANUP_HOUR}:00 AM"
     
